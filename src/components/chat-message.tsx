@@ -18,7 +18,13 @@ export function ChatMessage({ message }: ChatMessageProps) {
       }`}
     >
       <Avatar className="h-8 w-8 shrink-0 border border-purple-200">
-        <AvatarFallback "bg-purple-600 "bg-purple-950 : ? className="{" font-semibold" isUser text-white text-xs }>
+        <AvatarFallback
+          className={
+            isUser
+              ? "bg-purple-950 text-white text-xs font-semibold"
+              : "bg-purple-600 text-white text-xs font-semibold"
+          }
+        >
           {isUser ? "TÚ" : "DQ"}
         </AvatarFallback>
       </Avatar>
@@ -36,7 +42,9 @@ export function ChatMessage({ message }: ChatMessageProps) {
           </p>
         ) : (
           <div className="text-sm leading-relaxed space-y-2.5 break-words">
-            <ReactMarkdown ({ children components="{{" h1:> (
+            <ReactMarkdown
+              components={{
+                h1: ({ children }) => (
                   <h1 className="text-base font-bold text-purple-950 mt-3 mb-1">
                     {children}
                   </h1>
