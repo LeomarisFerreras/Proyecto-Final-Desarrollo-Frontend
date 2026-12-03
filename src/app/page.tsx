@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { AlertCircle, Loader2, Send } from "lucide-react";
+import { AlertCircle, Loader2, RotateCcw, Send } from "lucide-react";
 import { ChatSidebar } from "@/components/chat-sidebar";
 import { ChatMessage } from "@/components/chat-message";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,12 @@ import {
   Message,
 } from "@/lib/mock-data";
 
+const STORAGE_KEYS = {
+  conversations: "dataquery_tutor_conversations_v1",
+  messages: "dataquery_tutor_messages_v1",
+  activeId: "dataquery_tutor_active_conv_v1",
+};
+
 export default function ChatPage() {
   const [conversations, setConversations] =
     useState<Conversation[]>(INITIAL_CONVERSATIONS);
@@ -22,10 +28,57 @@ export default function ChatPage() {
   const [messagesByConv, setMessagesByConv] = useState<
     Record<string, Message[]>
   >(INITIAL_MESSAGES_BY_CONV);
+  const [hasHydrated, setHasHydrated] = useState(false);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  // Cargar historial guardado al abrir la app en el navegador
+  useEffect(() => {
+    try {
+      const savedConvs = localStorage.getItem(STORAGE_KEYS.conversations);
+      const savedMsgs = localStorage.getItem(STORAGE_KEYS.messages);
+      const savedActiveId = localStorage.getItem(STORAGE_KEYS.activeId);
+
+      if (savedConvs) {
+        const parsedConvs = JSON.parse(savedConvs) as Conversation[];
+        if (Array.isArray(parsedConvs) && parsedConvs.length > 0) {
+          setConversations(parsedConvs);
+        }
+      }
+
+      if (savedMsgs) {
+        const parsedMsgs = JSON.parse(savedMsgs) as Record<string, Message[]>;
+        if (parsedMsgs && typeof parsedMsgs === "object") {
+          setMessagesByConv(parsedMsgs);
+        }
+      }
+
+      if (savedActiveId) {
+        setActiveConvId(savedActiveId);
+      }
+    } catch {
+      // Si localStorage no está disponible o tiene datos corruptos, usar iniciales
+    } finally {
+      setHasHydrated(true);
+    }
+  }, []);
+
+  // Guardar automáticamente cuando cambian las conversaciones o mensajes
+  useEffect(() => {
+    if (!hasHydrated) return;
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.conversations,
+        JSON.stringify(conversations)
+      );
+      localStorage.setItem(STORAGE_KEYS.messages, JSON.stringify(messagesByConv));
+      localStorage.setItem(STORAGE_KEYS.activeId, activeConvId);
+    } catch {
+      // Ignorar errores de cuota del navegador
+    }
+  }, [conversations, messagesByConv, activeConvId, hasHydrated]);
 
   const currentConversation =
     conversations.find((c) => c.id === activeConvId) ?? conversations[0];
@@ -75,6 +128,21 @@ export default function ChatPage() {
     setErrorMsg(null);
   }
 
+  function handleResetHistory() {
+    if (isLoading) return;
+    try {
+      localStorage.removeItem(STORAGE_KEYS.conversations);
+      localStorage.removeItem(STORAGE_KEYS.messages);
+      localStorage.removeItem(STORAGE_KEYS.activeId);
+    } catch {
+      // Ignorar errores
+    }
+    setConversations(INITIAL_CONVERSATIONS);
+    setMessagesByConv(INITIAL_MESSAGES_BY_CONV);
+    setActiveConvId(INITIAL_CONVERSATIONS[0].id);
+    setErrorMsg(null);
+  }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const trimmed = inputValue.trim();
@@ -106,7 +174,6 @@ export default function ChatPage() {
       [targetConvId]: [...nextHistory, assistantPlaceholder],
     }));
 
-    // Si es la primera pregunta en una conversación nueva, actualiza el título
     if (
       baseHistory.length <= 1 &&
       conversations.find((c) => c.id === targetConvId)?.title ===
@@ -205,12 +272,25 @@ export default function ChatPage() {
               {currentConversation?.title ?? "DataQuery Tutor"}
             </h1>
             <p className="text-xs text-purple-600">
-              DataQuery Tutor · Respuesta en streaming con IA
+              DataQuery Tutor · Guardado automático activo
             </p>
           </div>
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800 border border-purple-200">
-            IA Activa
-          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleResetHistory}
+              disabled={isLoading}
+              className="text-xs border-purple-200 text-purple-800 hover:bg-purple-50 gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Restaurar historial
+            </Button>
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800 border border-purple-200">
+              IA Activa
+            </span>
+          </div>
         </header>
 
         <section
