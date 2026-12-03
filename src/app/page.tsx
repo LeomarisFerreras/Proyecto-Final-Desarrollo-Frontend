@@ -1,7 +1,13 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { AlertCircle, Loader2, RotateCcw, Send } from "lucide-react";
+import {
+  AlertCircle,
+  Loader2,
+  RotateCcw,
+  Send,
+  Sparkles,
+} from "lucide-react";
 import { ChatSidebar } from "@/components/chat-sidebar";
 import { ChatMessage } from "@/components/chat-message";
 import { Button } from "@/components/ui/button";
@@ -19,6 +25,21 @@ const STORAGE_KEYS = {
   activeId: "dataquery_tutor_active_conv_v1",
 };
 
+const SUGGESTED_PROMPTS = [
+  {
+    topic: "SQL",
+    text: "Explícame INNER JOIN vs LEFT JOIN con un ejemplo práctico",
+  },
+  {
+    topic: "Modelado",
+    text: "Diseña un esquema estrella para un sistema de ventas",
+  },
+  {
+    topic: "Python",
+    text: "¿Cómo limpiar valores nulos y agrupar datos con Pandas?",
+  },
+];
+
 export default function ChatPage() {
   const [conversations, setConversations] =
     useState<Conversation[]>(INITIAL_CONVERSATIONS);
@@ -34,7 +55,6 @@ export default function ChatPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  // Cargar historial guardado al abrir la app en el navegador
   useEffect(() => {
     try {
       const savedConvs = localStorage.getItem(STORAGE_KEYS.conversations);
@@ -59,13 +79,12 @@ export default function ChatPage() {
         setActiveConvId(savedActiveId);
       }
     } catch {
-      // Si localStorage no está disponible o tiene datos corruptos, usar iniciales
+      // Ignorar errores de lectura en localStorage
     } finally {
       setHasHydrated(true);
     }
   }, []);
 
-  // Guardar automáticamente cuando cambian las conversaciones o mensajes
   useEffect(() => {
     if (!hasHydrated) return;
     try {
@@ -76,13 +95,16 @@ export default function ChatPage() {
       localStorage.setItem(STORAGE_KEYS.messages, JSON.stringify(messagesByConv));
       localStorage.setItem(STORAGE_KEYS.activeId, activeConvId);
     } catch {
-      // Ignorar errores de cuota del navegador
+      // Ignorar errores de escritura en localStorage
     }
   }, [conversations, messagesByConv, activeConvId, hasHydrated]);
 
   const currentConversation =
     conversations.find((c) => c.id === activeConvId) ?? conversations[0];
   const messages = messagesByConv[activeConvId] ?? [];
+
+  // Mostrar sugerencias cuando el usuario aún no ha enviado ningún mensaje en esta conversación
+  const hasUserMessages = messages.some((m) => m.role === "user");
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -119,7 +141,7 @@ export default function ChatPage() {
           id: `welcome-${Date.now()}`,
           role: "assistant",
           content:
-            "¡Hola! Soy DataQuery Tutor. Escribe tu duda sobre SQL, modelado de datos o Python y te ayudo paso a paso.",
+            "¡Hola! Soy **DataQuery Tutor**. Escribe tu duda sobre SQL, modelado de datos o Python, o elige una de las consultas rápidas de abajo:",
           timestamp: formatTime(),
         },
       ],
@@ -143,9 +165,8 @@ export default function ChatPage() {
     setErrorMsg(null);
   }
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const trimmed = inputValue.trim();
+  async function sendQuestion(questionText: string, topicLabel?: string) {
+    const trimmed = questionText.trim();
     if (!trimmed || isLoading) return;
 
     const targetConvId = activeConvId;
@@ -185,6 +206,7 @@ export default function ChatPage() {
             ? {
                 ...c,
                 title: trimmed.length > 42 ? `${trimmed.slice(0, 42)}…` : trimmed,
+                topic: topicLabel ?? c.topic,
                 updatedAt: "Ahora",
               }
             : c
@@ -256,6 +278,11 @@ export default function ChatPage() {
     }
   }
 
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await sendQuestion(inputValue);
+  }
+
   return (
     <div className="flex flex-col md:flex-row h-screen bg-purple-50/60 text-slate-900">
       <ChatSidebar
@@ -267,27 +294,27 @@ export default function ChatPage() {
 
       <main className="flex-1 flex flex-col min-w-0 h-full">
         <header className="hidden md:flex items-center justify-between px-6 py-3.5 bg-white border-b border-purple-100">
-          <div>
-            <h1 className="text-base font-semibold text-purple-950">
+          <div className="min-w-0 pr-4">
+            <h1 className="text-base font-semibold text-purple-950 truncate">
               {currentConversation?.title ?? "DataQuery Tutor"}
             </h1>
             <p className="text-xs text-purple-600">
               DataQuery Tutor · Guardado automático activo
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={handleResetHistory}
               disabled={isLoading}
-              className="text-xs border-purple-200 text-purple-800 hover:bg-purple-50 gap-1.5 cursor-pointer"
+              className="text-xs border-purple-200 text-purple-800 hover:bg-purple-50 gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Restaurar historial
             </Button>
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800 border border-purple-200">
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800 border border-purple-200 whitespace-nowrap">
               IA Activa
             </span>
           </div>
@@ -304,6 +331,32 @@ export default function ChatPage() {
               .map((msg) => (
                 <ChatMessage key={msg.id} message={msg} />
               ))}
+
+            {!hasUserMessages && !isLoading && (
+              <div className="pl-11 pt-1">
+                <p className="text-xs font-medium text-purple-700 mb-2 flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-purple-600" />
+                  Consultas sugeridas para empezar:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {SUGGESTED_PROMPTS.map((item) => (
+                    <button
+                      key={item.text}
+                      type="button"
+                      onClick={() => sendQuestion(item.text, item.topic)}
+                      className="text-left p-3 rounded-xl bg-white border border-purple-200 hover:border-purple-500 hover:bg-purple-50/80 transition-all shadow-sm cursor-pointer group"
+                    >
+                      <span className="inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 mb-1.5">
+                        {item.topic}
+                      </span>
+                      <p className="text-xs text-slate-700 group-hover:text-purple-950 leading-snug">
+                        {item.text}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {isLoading && (
               <div
