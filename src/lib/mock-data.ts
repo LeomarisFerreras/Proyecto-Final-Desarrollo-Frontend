@@ -1,3 +1,10 @@
+export interface Conversation {
+  id: string;
+  title: string;
+  topic: string;
+  updatedAt: string;
+}
+
 export interface Message {
   id: string;
   role: "user" | "assistant";
@@ -5,54 +12,73 @@ export interface Message {
   timestamp: string;
 }
 
-export interface Conversation {
-  id: string;
-  title: string;
-  category: string;
-  updatedAt: string;
-}
-
 export const INITIAL_CONVERSATIONS: Conversation[] = [
   {
     id: "conv-1",
     title: "Optimización de JOINs en PostgreSQL",
-    category: "SQL",
+    topic: "SQL",
     updatedAt: "Hoy, 10:30 AM",
   },
   {
     id: "conv-2",
     title: "Diseño de esquema estrella (Data Warehouse)",
-    category: "Modelado",
+    topic: "Modelado",
     updatedAt: "Ayer",
   },
   {
     id: "conv-3",
     title: "Limpieza de nulos con Pandas",
-    category: "Python",
+    topic: "Python",
     updatedAt: "20 Nov",
   },
 ];
 
-// Almacén en memoria del servidor para simular persistencia sin BD aún
-export const messagesStore: Message[] = [
-  {
-    id: "msg-1",
-    role: "assistant",
-    content:
-      "¡Hola! Soy DataQuery, tu tutor de Ingeniería de Datos. Puedo ayudarte a optimizar consultas SQL, diseñar modelos relacionales o depurar pipelines en Python. ¿Qué estamos analizando hoy?",
-    timestamp: "10:30 AM",
-  },
-  {
-    id: "msg-2",
-    role: "user",
-    content: "¿Cuál es la diferencia práctica entre INNER JOIN y LEFT JOIN?",
-    timestamp: "10:31 AM",
-  },
-  {
-    id: "msg-3",
-    role: "assistant",
-    content:
-      "Un INNER JOIN devuelve únicamente las filas donde existe coincidencia en ambas tablas. En cambio, un LEFT JOIN devuelve todas las filas de la tabla izquierda y rellena con NULL las columnas de la tabla derecha cuando no hay coincidencia.",
-    timestamp: "10:31 AM",
-  },
-];
+export const INITIAL_MESSAGES_BY_CONV: Record<string, Message[]> = {
+  "conv-1": [
+    {
+      id: "m-1",
+      role: "user",
+      content: "¿Cuándo conviene usar un índice compuesto en PostgreSQL?",
+      timestamp: "10:28 AM",
+    },
+    {
+      id: "m-2",
+      role: "assistant",
+      content:
+        "Conviene cuando filtras o haces JOINs frecuentemente por varias columnas juntas, respetando el orden de izquierda a derecha (principio del prefijo más selectivo).",
+      timestamp: "10:29 AM",
+    },
+  ],
+  "conv-2": [
+    {
+      id: "m-3",
+      role: "user",
+      content: "¿Cuál es la diferencia principal entre una tabla de hechos y una de dimensiones?",
+      timestamp: "Ayer",
+    },
+    {
+      id: "m-4",
+      role: "assistant",
+      content:
+        "La tabla de hechos almacena métricas numéricas y claves foráneas de eventos (ej. ventas), mientras que las dimensiones guardan el contexto descriptivo (ej. cliente, fecha, producto).",
+      timestamp: "Ayer",
+    },
+  ],
+  "conv-3": [
+    {
+      id: "m-5",
+      role: "user",
+      content: "¿Cómo revisar qué porcentaje de valores nulos tiene cada columna en Pandas?",
+      timestamp: "20 Nov",
+    },
+    {
+      id: "m-6",
+      role: "assistant",
+      content:
+        "Puedes usar `(df.isna().mean() * 100).round(2)` para ver el porcentaje de nulos por columna antes de decidir si imputas, llenas o eliminas registros.",
+      timestamp: "20 Nov",
+    },
+  ],
+};
+
+export const messagesStore: Message[] = INITIAL_MESSAGES_BY_CONV["conv-1"];

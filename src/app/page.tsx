@@ -7,21 +7,33 @@ import { ChatMessage } from "@/components/chat-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  Conversation,
   INITIAL_CONVERSATIONS,
+  INITIAL_MESSAGES_BY_CONV,
   Message,
-  messagesStore,
 } from "@/lib/mock-data";
 
 export default function ChatPage() {
-  const [messages, setMessages] = useState<Message[]>(messagesStore);
+  const [conversations, setConversations] =
+    useState<Conversation[]>(INITIAL_CONVERSATIONS);
+  const [activeConvId, setActiveConvId] = useState<string>(
+    INITIAL_CONVERSATIONS[0].id
+  );
+  const [messagesByConv, setMessagesByConv] = useState<
+    Record<string, Message[]>
+  >(INITIAL_MESSAGES_BY_CONV);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  const currentConversation =
+    conversations.find((c) => c.id === activeConvId) ?? conversations[0];
+  const messages = messagesByConv[activeConvId] ?? [];
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isLoading]);
+  }, [messages, isLoading, activeConvId]);
 
   function formatTime() {
     return new Date().toLocaleTimeString("es-DO", {
@@ -30,12 +42,47 @@ export default function ChatPage() {
     });
   }
 
+  function handleSelectConversation(id: string) {
+    if (isLoading) return;
+    setErrorMsg(null);
+    setActiveConvId(id);
+  }
+
+  function handleNewConversation() {
+    if (isLoading) return;
+    const newId = `conv-${Date.now()}`;
+    const newConv: Conversation = {
+      id: newId,
+      title: "Nueva consulta de datos",
+      topic: "General",
+      updatedAt: "Ahora",
+    };
+
+    setConversations((prev) => [newConv, ...prev]);
+    setMessagesByConv((prev) => ({
+      ...prev,
+      [newId]: [
+        {
+          id: `welcome-${Date.now()}`,
+          role: "assistant",
+          content:
+            "¡Hola! Soy DataQuery Tutor. Escribe tu duda sobre SQL, modelado de datos o Python y te ayudo paso a paso.",
+          timestamp: formatTime(),
+        },
+      ],
+    }));
+    setActiveConvId(newId);
+    setErrorMsg(null);
+  }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const trimmed = inputValue.trim();
     if (!trimmed || isLoading) return;
 
+    const targetConvId = activeConvId;
     setErrorMsg(null);
+
     const userMessage: Message = {
       id: `msg-${Date.now()}-user`,
       role: "user",
@@ -51,8 +98,33 @@ export default function ChatPage() {
       timestamp: formatTime(),
     };
 
-    const nextHistory = [...messages, userMessage];
-    setMessages([...nextHistory, assistantPlaceholder]);
+    const baseHistory = messagesByConv[targetConvId] ?? [];
+    const nextHistory = [...baseHistory, userMessage];
+
+    setMessagesByConv((prev) => ({
+      ...prev,
+      [targetConvId]: [...nextHistory, assistantPlaceholder],
+    }));
+
+    // Si es la primera pregunta en una conversación nueva, actualiza el título
+    if (
+      baseHistory.length <= 1 &&
+      conversations.find((c) => c.id === targetConvId)?.title ===
+        "Nueva consulta de datos"
+    ) {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === targetConvId
+            ? {
+                ...c,
+                title: trimmed.length > 42 ? `${trimmed.slice(0, 42)}…` : trimmed,
+                updatedAt: "Ahora",
+              }
+            : c
+        )
+      );
+    }
+
     setInputValue("");
     setIsLoading(true);
 
@@ -87,18 +159,26 @@ export default function ChatPage() {
         if (done) break;
         accumulatedText += decoder.decode(value, { stream: true });
 
-        setMessages((prev) =>
-          prev.map((m) =>
+        setMessagesByConv((prev) => ({
+          ...prev,
+          [targetConvId]: (prev[targetConvId] ?? []).map((m) =>
             m.id === assistantId ? { ...m, content: accumulatedText } : m
-          )
-        );
+          ),
+        }));
       }
 
       if (!accumulatedText.trim()) {
-        throw new Error("La respuesta llegó vacía. Intenta enviar tu consulta de nuevo.");
+        throw new Error(
+          "La respuesta llegó vacía. Intenta enviar tu consulta de nuevo."
+        );
       }
     } catch (err) {
-      setMessages((prev) => prev.filter((m) => m.id !== assistantId));
+      setMessagesByConv((prev) => ({
+        ...prev,
+        [targetConvId]: (prev[targetConvId] ?? []).filter(
+          (m) => m.id !== assistantId
+        ),
+      }));
       setErrorMsg(
         err instanceof Error
           ? err.message
@@ -110,20 +190,25 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex flex-col md:flex-row h-screen bg-slate-100 text-slate-900">
-      <ChatSidebar conversations={INITIAL_CONVERSATIONS} activeId="conv-1" />
+    <div className="flex flex-col md:flex-row h-screen bg-purple-50/60 text-slate-900">
+      <ChatSidebar
+        conversations={conversations}
+        activeId={activeConvId}
+        onSelectConversation={handleSelectConversation}
+        onNewConversation={handleNewConversation}
+      />
 
       <main className="flex-1 flex flex-col min-w-0 h-full">
-        <header className="hidden md:flex items-center justify-between px-6 py-3.5 bg-white border-b border-slate-200">
+        <header className="hidden md:flex items-center justify-between px-6 py-3.5 bg-white border-b border-purple-100">
           <div>
-            <h1 className="text-base font-semibold text-slate-900">
-              Optimización de JOINs en PostgreSQL
+            <h1 className="text-base font-semibold text-purple-950">
+              {currentConversation?.title ?? "DataQuery Tutor"}
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-purple-600">
               DataQuery Tutor · Respuesta en streaming con IA
             </p>
           </div>
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800 border border-purple-200">
             IA Activa
           </span>
         </header>
@@ -143,9 +228,9 @@ export default function ChatPage() {
             {isLoading && (
               <div
                 role="status"
-                className="flex items-center gap-2 text-xs text-slate-600 bg-white border border-slate-200 rounded-xl px-4 py-2.5 w-fit shadow-sm"
+                className="flex items-center gap-2 text-xs text-purple-900 bg-white border border-purple-200 rounded-xl px-4 py-2.5 w-fit shadow-sm"
               >
-                <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                <Loader2 className="h-4 w-4 animate-spin text-purple-600" />
                 <span>DataQuery Tutor está escribiendo…</span>
               </div>
             )}
@@ -154,7 +239,7 @@ export default function ChatPage() {
           </div>
         </section>
 
-        <div className="border-t border-slate-200 bg-white p-4">
+        <div className="border-t border-purple-100 bg-white p-4">
           <div className="max-w-3xl mx-auto">
             {errorMsg && (
               <div
@@ -179,12 +264,12 @@ export default function ChatPage() {
                 placeholder="Pregunta sobre SQL, modelado dimensional o Python..."
                 disabled={isLoading}
                 autoComplete="off"
-                className="flex-1 bg-slate-50 border-slate-300 focus-visible:ring-blue-600"
+                className="flex-1 bg-purple-50/50 border-purple-200 focus-visible:ring-purple-600"
               />
               <Button
                 type="submit"
                 disabled={isLoading || !inputValue.trim()}
-                className="bg-blue-600 hover:bg-blue-700 text-white gap-2 shrink-0"
+                className="bg-purple-600 hover:bg-purple-700 text-white gap-2 shrink-0 cursor-pointer"
               >
                 {isLoading ? (
                   <>
